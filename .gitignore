@@ -1,0 +1,17 @@
+# PlatformIO build artifacts & caches
+.pio/
+**/.pio/
+
+# VSCode local configs (contain machine-specific paths)
+.vscode/
+**/.vscode/
+
+# Third-party Windows installer binaries (link to official source instead)
+*.exe
+
+# Office temporary / lock files & OS junk
+~$*
+*.tmp
+Thumbs.db
+.DS_Store
+desktop.ini

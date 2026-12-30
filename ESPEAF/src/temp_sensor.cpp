@@ -7,7 +7,8 @@
 #include <math.h>
 
 namespace {
-constexpr uint32_t TEMP_POLL_INTERVAL_MS = 1500;
+constexpr uint32_t TEMP_CONV_WAIT_MS = 1000;  // Safe margin over 12-bit 750ms conversion
+constexpr uint32_t TEMP_IDLE_WAIT_MS = 8000;  // Duty-cycle rest to cut probe self-heating
 
 OneWire oneWire(PIN_DS18B20_DQ);
 DallasTemperature sensors(&oneWire);
@@ -68,7 +69,8 @@ void tempUpdate(FocuserRuntime &rt) {
   }
 
   const uint32_t nowMs = millis();
-  if (static_cast<uint32_t>(nowMs - lastSampleMs) < TEMP_POLL_INTERVAL_MS) {
+  const uint32_t waitMs = hasRequested ? TEMP_CONV_WAIT_MS : TEMP_IDLE_WAIT_MS;
+  if (static_cast<uint32_t>(nowMs - lastSampleMs) < waitMs) {
     return;
   }
   lastSampleMs = nowMs;
@@ -79,13 +81,14 @@ void tempUpdate(FocuserRuntime &rt) {
     return;
   }
 
-  const float tempVal = sensors.getTempC(probeAddr);
+  const float rawTemp = sensors.getTempC(probeAddr);
   hasRequested = false;
 
-  if (tempVal == DEVICE_DISCONNECTED_C || tempVal <= -40.0f || tempVal >= 85.0f) {
+  if (rawTemp == DEVICE_DISCONNECTED_C || rawTemp <= -40.0f || rawTemp >= 85.0f) {
     return;
   }
 
+  const float tempVal = rawTemp + TEMP_OFFSET_C;
   rt.temperature = tempVal;
   if (!firstValidRead) {
     firstValidRead = true;

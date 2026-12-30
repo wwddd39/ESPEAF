@@ -103,6 +103,7 @@ pio run
 - `USER_DEFAULT_STEP_MODE` / `USER_DEFAULT_STEP_DELAY_US` / `USER_DEFAULT_MAX_STEP`：默认细分、速度、最大行程。修改默认参数后，将 **`USER_CONFIG_REVISION` 加 1** 再烧录即可覆盖旧 NVS 存档。
 - `USER_OLED_ENABLED` / `USER_DS18B20_ENABLED`：设为 `false` 可在编译期彻底裁剪对应外设代码。
 - `USER_OLED_ROTATE_180` / `USER_SWAP_BUTTONS`：一键旋转屏幕 180° 或互换按键方向。
+- `USER_CPU_FREQ_MHZ` / `USER_IDLE_SLEEP_MS` / `USER_OLED_CONTRAST` / `USER_OLED_AUTO_OFF_SEC` / `USER_TEMP_OFFSET_C`：稳定优先的降功耗设置（默认 `80 MHz` + 空闲 `5 ms` WFI 休眠 + OLED 降亮 & 60 秒自动息屏，按按键或收到移动指令即唤醒）与可选软件温度偏置校准。
 
 ---
 

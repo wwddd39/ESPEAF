@@ -67,6 +67,20 @@
 
 #define USER_DS18B20_ENABLED true    // 是否启用 DS18B20 温度探头支持
 #define USER_TEMP_UNIT_CELSIUS true  // true = 屏幕显示摄氏度(C)，false = 华氏度(F)
+#define USER_TEMP_OFFSET_C 0.0f      // DS18B20 温度偏置校准 (°C)，例如偏高 1.5°C 可填 -1.5f
+
+// ----------------------------------------------------------------------------
+// 4.5 低功耗与降温设置（以稳定性优先）
+// ----------------------------------------------------------------------------
+// CPU 主频：仅建议 80 或 160 MHz。ESP32-C3 降到 80 MHz 仍保留 PLL 与 80 MHz APB，
+// 原生 USB 串口与 100 us 步进硬件定时器完全不受影响（切勿降至 40 MHz 及以下）。
+#define USER_CPU_FREQ_MHZ 80
+// 空闲时 loop() 休眠毫秒数，让 CPU 进入 WFI 降低动态发热（设为 0 可关闭）
+#define USER_IDLE_SLEEP_MS 5
+// OLED 亮度对比度 (0x00..0xFF)，默认降低亮度以减少 3.3V LDO 发热及夜间漏光
+#define USER_OLED_CONTRAST 0x28
+// OLED 空闲自动息屏时间 (秒)，0 为常亮；按按键或收到移动/设置指令立即唤醒
+#define USER_OLED_AUTO_OFF_SEC 60
 
 // ----------------------------------------------------------------------------
 // 5. 硬件引脚定义（ESP32-C3 SuperMini，与当前 PCB 原理图一致）

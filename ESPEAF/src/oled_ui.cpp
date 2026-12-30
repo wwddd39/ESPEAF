@@ -19,10 +19,31 @@ constexpr int16_t DIAL_R = 16;
 constexpr int16_t POINTER_LEN = 13;
 constexpr float DEG_TO_RAD_F = 0.0174532925f;
 
+struct OledSnapshot {
+  bool valid;
+  char stateLabel[6];
+  uint8_t linkState;  // 0 = --, 1 = RAW, 2 = OK
+  char rightTop[16];
+  int32_t currentPos;
+  int32_t targetPos;
+  int32_t stepmode;
+  uint8_t motorspeed;
+  uint8_t coilActive;
+  int16_t angleTenths;
+  char lastCmd[20];
+  char lastActionCmd[20];
+};
+
 Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, -1);
 bool displayReady = false;
-bool lastDisplayEnabled = true;
+bool lastDisplayActive = true;
 uint32_t lastRefreshMs = 0;
+OledSnapshot prevSnap = {};
+
+void applyContrast() {
+  display.ssd1306_command(SSD1306_SETCONTRAST);
+  display.ssd1306_command(OLED_CONTRAST);
+}
 
 const char *stateToLabel(const FocuserRuntime &rt) {
   if (rt.limitTripped != 0) {
@@ -119,7 +140,9 @@ bool oledInit() {
 
   displayReady = display.begin(SSD1306_SWITCHCAPVCC, OLED_ADDRESS);
   if (displayReady) {
-    lastDisplayEnabled = true;
+    lastDisplayActive = true;
+    prevSnap.valid = false;
+    applyContrast();
     display.setRotation(OLED_ROTATE_180 ? 2 : 0);
     display.clearDisplay();
     display.setTextColor(SSD1306_WHITE);
@@ -133,6 +156,7 @@ void oledShowBootScreen() {
   if (!displayReady) {
     return;
   }
+  prevSnap.valid = false;
   display.clearDisplay();
   display.setTextColor(SSD1306_WHITE);
   display.setTextSize(1);
@@ -160,20 +184,62 @@ void oledUpdate(const FocuserRuntime &rt) {
   }
   lastRefreshMs = nowMs;
 
-  const bool enabled = (rt.cfg.display_enabled != 0);
-  if (!enabled) {
-    if (lastDisplayEnabled) {
+  const bool autoSlept =
+      (OLED_AUTO_OFF_MS > 0U) &&
+      (rt.state == State_Idle) &&
+      (static_cast<uint32_t>(nowMs - rt.lastActivityMillis) >= OLED_AUTO_OFF_MS);
+  const bool shouldBeOn = (rt.cfg.display_enabled != 0) && !autoSlept;
+
+  if (!shouldBeOn) {
+    if (lastDisplayActive) {
       display.clearDisplay();
       display.display();
       display.ssd1306_command(SSD1306_DISPLAYOFF);
-      lastDisplayEnabled = false;
+      lastDisplayActive = false;
+      prevSnap.valid = false;
     }
     return;
   }
-  if (!lastDisplayEnabled) {
+  if (!lastDisplayActive) {
     display.ssd1306_command(SSD1306_DISPLAYON);
-    lastDisplayEnabled = true;
+    applyContrast();
+    lastDisplayActive = true;
+    prevSnap.valid = false;
   }
+
+  // Build snapshot and skip I2C redraw if nothing on screen changed
+  OledSnapshot snap = {};
+  snap.valid = true;
+  strncpy(snap.stateLabel, stateToLabel(rt), sizeof(snap.stateLabel) - 1);
+  snap.linkState = (rt.comm.rxCmdCount > 0) ? 2 : ((rt.comm.rxBytes > 0) ? 1 : 0);
+
+  if (rt.comm.rxCmdCount == 0 && rt.comm.rxBytes > 0) {
+    snprintf(snap.rightTop, sizeof(snap.rightTop), "B:%lu",
+             static_cast<unsigned long>(rt.comm.rxBytes));
+  } else if (rt.tempProbeFound != 0) {
+    const float dispTemp = (rt.cfg.tempmode == 0)
+                               ? (rt.temperature * 1.8f + 32.0f)
+                               : rt.temperature;
+    const char unit = (rt.cfg.tempmode == 0) ? 'F' : 'C';
+    snprintf(snap.rightTop, sizeof(snap.rightTop), "%.1f%c", dispTemp, unit);
+  } else {
+    snprintf(snap.rightTop, sizeof(snap.rightTop), "NoTmp");
+  }
+
+  snap.currentPos = rt.currentPos;
+  snap.targetPos = rt.targetPos;
+  snap.stepmode = rt.cfg.stepmode;
+  snap.motorspeed = rt.cfg.motorspeed;
+  snap.coilActive = rt.coilActive;
+  const float angleDeg = motorGetOutputAngleDeg(rt);
+  snap.angleTenths = static_cast<int16_t>(lroundf(angleDeg * 10.0f));
+  strncpy(snap.lastCmd, rt.comm.lastCmd, sizeof(snap.lastCmd) - 1);
+  strncpy(snap.lastActionCmd, rt.comm.lastActionCmd, sizeof(snap.lastActionCmd) - 1);
+
+  if (prevSnap.valid && memcmp(&prevSnap, &snap, sizeof(OledSnapshot)) == 0) {
+    return;
+  }
+  prevSnap = snap;
 
   display.clearDisplay();
   display.setTextColor(SSD1306_WHITE);
@@ -182,55 +248,42 @@ void oledUpdate(const FocuserRuntime &rt) {
 
   // Top status bar
   display.setCursor(0, 0);
-  display.print(stateToLabel(rt));
+  display.print(snap.stateLabel);
 
   display.setCursor(29, 0);
-  if (rt.comm.rxCmdCount > 0) {
+  if (snap.linkState == 2) {
     display.print("OK");
-  } else if (rt.comm.rxBytes > 0) {
+  } else if (snap.linkState == 1) {
     display.print("RAW");
   } else {
     display.print("--");
   }
 
-  char rightTopBuf[16];
-  if (rt.comm.rxCmdCount == 0 && rt.comm.rxBytes > 0) {
-    snprintf(rightTopBuf, sizeof(rightTopBuf), "B:%lu",
-             static_cast<unsigned long>(rt.comm.rxBytes));
-  } else if (rt.tempProbeFound != 0) {
-    const float dispTemp = (rt.cfg.tempmode == 0)
-                               ? (rt.temperature * 1.8f + 32.0f)
-                               : rt.temperature;
-    const char unit = (rt.cfg.tempmode == 0) ? 'F' : 'C';
-    snprintf(rightTopBuf, sizeof(rightTopBuf), "%.1f%c", dispTemp, unit);
-  } else {
-    snprintf(rightTopBuf, sizeof(rightTopBuf), "NoTmp");
-  }
   display.setCursor(54, 0);
-  display.print(rightTopBuf);
+  display.print(snap.rightTop);
 
   display.drawFastHLine(0, 9, SCREEN_WIDTH, SSD1306_WHITE);
   display.drawFastVLine(77, 10, SCREEN_HEIGHT - 10, SSD1306_WHITE);
 
   // Left telemetry panel (fits 12 chars per row)
   char buf[20];
-  snprintf(buf, sizeof(buf), "%ld", static_cast<long>(rt.currentPos));
+  snprintf(buf, sizeof(buf), "%ld", static_cast<long>(snap.currentPos));
   printTrimmedField(0, 12, "P:", buf, 10);
 
-  snprintf(buf, sizeof(buf), "%ld", static_cast<long>(rt.targetPos));
+  snprintf(buf, sizeof(buf), "%ld", static_cast<long>(snap.targetPos));
   printTrimmedField(0, 22, "T:", buf, 10);
 
   snprintf(buf, sizeof(buf), "1/%-2ld %c %s",
-           static_cast<long>(rt.cfg.stepmode),
-           speedToChar(rt.cfg.motorspeed),
-           (rt.coilActive != 0) ? "ON" : "--");
+           static_cast<long>(snap.stepmode),
+           speedToChar(snap.motorspeed),
+           (snap.coilActive != 0) ? "ON" : "--");
   printTrimmedField(0, 32, "", buf, 12);
 
-  printTrimmedField(0, 42, "R:", rt.comm.lastCmd, 10);
-  printTrimmedField(0, 52, "A:", rt.comm.lastActionCmd, 10);
+  printTrimmedField(0, 42, "R:", snap.lastCmd, 10);
+  printTrimmedField(0, 52, "A:", snap.lastActionCmd, 10);
 
   // Right output-shaft (focuser knob) dial & angle
-  drawOutputShaftDial(motorGetOutputAngleDeg(rt));
+  drawOutputShaftDial(angleDeg);
 
   display.display();
 }

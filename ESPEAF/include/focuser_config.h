@@ -28,6 +28,14 @@ constexpr bool OLED_ENABLED = (USER_OLED_ENABLED != 0);
 constexpr bool OLED_ROTATE_180 = (USER_OLED_ROTATE_180 != 0);
 constexpr uint32_t OLED_REFRESH_INTERVAL_MS = USER_OLED_REFRESH_MS;
 constexpr bool DS18B20_ENABLED = (USER_DS18B20_ENABLED != 0);
+constexpr float TEMP_OFFSET_C = USER_TEMP_OFFSET_C;
+
+// Low-power / thermal management settings
+constexpr uint32_t CPU_FREQ_MHZ = USER_CPU_FREQ_MHZ;
+constexpr uint32_t IDLE_SLEEP_MS = USER_IDLE_SLEEP_MS;
+constexpr uint8_t OLED_CONTRAST = USER_OLED_CONTRAST;
+constexpr uint32_t OLED_AUTO_OFF_MS =
+    static_cast<uint32_t>(USER_OLED_AUTO_OFF_SEC) * 1000UL;
 
 // OLED hardware pins
 constexpr uint8_t PIN_I2C_SDA = USER_PIN_I2C_SDA;
@@ -176,6 +184,7 @@ struct FocuserRuntime {
   uint8_t coilActive;
   uint8_t writeNow;
   uint32_t lastMoveEndMillis;
+  uint32_t lastActivityMillis;
   float temperature;
   uint8_t tempProbeFound;
   uint8_t tempCompState;

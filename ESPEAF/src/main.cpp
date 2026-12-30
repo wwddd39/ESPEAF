@@ -102,6 +102,10 @@ void loadConfigFromNvs(FocuserRuntime &rt) {
 }  // namespace
 
 void setup() {
+#if (USER_CPU_FREQ_MHZ == 80) || (USER_CPU_FREQ_MHZ == 160)
+  // 80 MHz keeps PLL & 80 MHz APB intact on ESP32-C3 so USB CDC & hw timer stay stable
+  setCpuFrequencyMhz(CPU_FREQ_MHZ);
+#endif
   Serial.begin(SERIAL_BAUD);
 
   loadConfigFromNvs(runtime);
@@ -114,7 +118,9 @@ void setup() {
   runtime.hpswActive = 0;
   runtime.manualMoveDir = 0;
   runtime.limitTripped = 0;
-  runtime.lastMoveEndMillis = millis();
+  const uint32_t nowMs = millis();
+  runtime.lastMoveEndMillis = nowMs;
+  runtime.lastActivityMillis = nowMs;
 
   // Initialize motor first so EN# stays HIGH during boot
   motorInit(runtime);
@@ -135,6 +141,10 @@ void loop() {
   motorUpdate(runtime);
   tempUpdate(runtime);
 
+  if (runtime.state != State_Idle) {
+    runtime.lastActivityMillis = millis();
+  }
+
   if (runtime.writeNow != 0 && runtime.state == State_Idle && !motorIsTimerRunning() &&
       static_cast<uint32_t>(millis() - runtime.lastMoveEndMillis) >= NVS_WRITE_INTERVAL_MS) {
     saveConfigToNvs(runtime);
@@ -142,4 +152,9 @@ void loop() {
   }
 
   oledUpdate(runtime);
+
+  if (IDLE_SLEEP_MS > 0U && runtime.state == State_Idle && !motorIsTimerRunning() &&
+      Serial.available() == 0) {
+    delay(IDLE_SLEEP_MS);
+  }
 }

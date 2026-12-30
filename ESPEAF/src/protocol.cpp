@@ -77,6 +77,7 @@ void protocolRecordCommand(FocuserRuntime &rt, const char *rawCmd, bool isPoll) 
   copySanitized(rt.comm.lastCmd, sizeof(rt.comm.lastCmd), framed);
   if (!isPoll) {
     copySanitized(rt.comm.lastActionCmd, sizeof(rt.comm.lastActionCmd), framed);
+    rt.lastActivityMillis = rt.comm.lastRxMillis;
   }
 }
 

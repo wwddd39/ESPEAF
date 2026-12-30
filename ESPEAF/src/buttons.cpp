@@ -81,6 +81,9 @@ void buttonsUpdate(FocuserRuntime &rt) {
 
   const bool inPressed = btnIn.update(nowMs);
   const bool outPressed = btnOut.update(nowMs);
+  if (inPressed || outPressed) {
+    rt.lastActivityMillis = nowMs;
+  }
   const bool inEdge = inPressed && !prevInPressed;
   const bool outEdge = outPressed && !prevOutPressed;
 
